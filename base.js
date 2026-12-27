@@ -1,7 +1,7 @@
 // Livret 2027 : version installée. Les notes restent sur l'appareil (IndexedDB) ;
 // si Sandrine le demande, une copie va dans l'espace privé de l'appli sur son Google Drive.
 (()=>{'use strict';
-const NOM='livret-2027',CLIENT='130103167388-vqgosfbrtv75i4nv74e3n9pagltv0lhf.apps.googleusercontent.com',PORTEE='https://www.googleapis.com/auth/drive.appdata',AVC='livret-av';
+const NOM='livret-2027',CLIENT='130103167388-vqgosfbrtv75i4nv74e3n9pagltv0lhf.apps.googleusercontent.com',PORTEE='https://www.googleapis.com/auth/drive.appdata',FICH='https://www.googleapis.com/auth/drive.file',NW='Mon livret, widget.txt',AVC='livret-av';
 const js=x=>JSON.parse(JSON.stringify(x)),lit=(k,d=null)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},ecr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 // ---- stockage
 let dbp=null;
@@ -32,13 +32,17 @@ async function reprend(txt){let o;try{o=JSON.parse(txt)}catch{throw Error("Ce fi
 async function copie(){const docs={};for(const[k,v]of T)docs[k]=v.d;return JSON.stringify({app:NOM,v:1,at:Date.now(),docs,av:await lisAv()})}
 // ---- Google Drive, dossier privé de l'appli
 let jeton=null,gis=null,tmr=null,enc=false,etat='';
-const TK='livret-gtok',G='livret-g',val=()=>{jeton??=lit(TK);return!!jeton&&Date.now()<jeton.exp-6e4};
+const TK='livret-gtok',G='livret-g',W='livret-wg',val=()=>{jeton??=lit(TK);return!!jeton&&Date.now()<jeton.exp-6e4&&(!lit(W)?.on||!!jeton.f)};let ecW=null;
 const gdispo=()=>location.protocol==='https:'&&location.hostname.endsWith('.github.io');
 const charGis=()=>window.google?.accounts?.oauth2?Promise.resolve():gis??=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=()=>ok();s.onerror=()=>{gis=null;s.remove();ko(Error('Google ne répond pas. Vérifie ta connexion internet.'))};document.head.append(s)});
-const demande=()=>val()?Promise.resolve():charGis().then(()=>new Promise((ok,ko)=>{const g=google.accounts.oauth2;g.initTokenClient({client_id:CLIENT,scope:PORTEE,callback:r=>{if(r.error)return ko(Error('Google a refusé la connexion.'));if(!g.hasGrantedAllScopes(r,PORTEE))return ko(Error("Coche l'accès aux données de l'application, puis recommence."));jeton={t:r.access_token,exp:Date.now()+(r.expires_in||3600)*1e3};ecr(TK,jeton);ok()},error_callback:e=>ko(Error(e?.type==='popup_closed'?'Connexion annulée.':'La fenêtre de Google est bloquée. Autorise les fenêtres pour ce site.'))}).requestAccessToken({prompt:lit(G)?.ok?'':'consent'})}));
+const demande=()=>val()?Promise.resolve():charGis().then(()=>new Promise((ok,ko)=>{const g=google.accounts.oauth2;g.initTokenClient({client_id:CLIENT,scope:lit(W)?.on?PORTEE+' '+FICH:PORTEE,callback:r=>{if(r.error)return ko(Error('Google a refusé la connexion.'));if(!g.hasGrantedAllScopes(r,PORTEE))return ko(Error("Coche l'accès aux données de l'application, puis recommence."));const f=g.hasGrantedAllScopes(r,FICH);if(lit(W)?.on&&!f)return ko(Error("Pour le widget, coche aussi l'accès aux fichiers créés par l'application, puis recommence."));jeton={t:r.access_token,f,exp:Date.now()+(r.expires_in||3600)*1e3};ecr(TK,jeton);ok()},error_callback:e=>ko(Error(e?.type==='popup_closed'?'Connexion annulée.':'La fenêtre de Google est bloquée. Autorise les fenêtres pour ce site.'))}).requestAccessToken({prompt:lit(G)?.ok&&(!lit(W)?.on||lit(W).vu)?'':'consent'})}));
 async function api(u,o={}){const r=await fetch(u,{...o,headers:{Authorization:'Bearer '+jeton.t,...o.headers}});if(r.status===401){jeton=null;localStorage.removeItem(TK);throw Error('La connexion à Google a expiré. Touche de nouveau « Synchroniser ».')}if(!r.ok)throw Error(`Google a refusé la demande (${r.status}).`);return r}
 const DRV='https://www.googleapis.com/drive/v3/files',UPL='https://www.googleapis.com/upload/drive/v3/files';
 const moi=()=>{let d=lit('livret-app');if(!d){d=Math.random().toString(36).slice(2,10);ecr('livret-app',d)}return`livret-${d}.json`};
+// Petit fichier visible du Drive, lu par le widget : seulement ce que la page fournit (tâches et rendez-vous)
+const cherW=async()=>((await(await api(`${DRV}?${new URLSearchParams({q:`name='${NW}' and trashed=false`,fields:'files(id)',orderBy:'modifiedTime desc',pageSize:'5'})}`)).json()).files||[])[0]?.id;
+async function envoieW(){const w=lit(W);if(!w?.on||!ecW||!jeton?.f)return;const t=ecW(),h=await hache(t);if(w.h===h&&w.vu)return;const id=await cherW(),c=JSON.stringify(id?{}:{name:NW,mimeType:'text/plain'});
+ const b='livret'+Math.random().toString(36).slice(2);await api(`${UPL}${id?'/'+id:''}?uploadType=multipart&fields=id`,{method:id?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${c}\r\n--${b}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${t}\r\n--${b}--`});ecr(W,{on:1,vu:1,h,le:Date.now()})}
 async function envoie(id,nom,txt){const r=await api(`${UPL}${id?'/'+id:''}?uploadType=resumable&fields=id`,{method:id?'PATCH':'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/json'},body:JSON.stringify(id?{}:{name:nom,parents:['appDataFolder']})}),u=r.headers.get('Location');if(!u)throw Error("L'envoi vers Google a échoué.");const p=await fetch(u,{method:'PUT',headers:{'Content-Type':'application/json'},body:txt});if(!p.ok)throw Error("L'envoi vers Google a échoué.")}
 async function synchro(auto){if(enc||auto&&!val())return;enc=true;etat='Synchronisation en cours…';dis();
  try{await pret;await demande();const g=lit(G,{}),vu=g.vu||{},q=new URLSearchParams({spaces:'appDataFolder',q:"name contains 'livret' and trashed=false",fields:'files(id,name,modifiedTime)',pageSize:'100'}),l=(await(await api(`${DRV}?${q}`)).json()).files||[],f=l.filter(x=>/^livret-[a-z0-9]+\.json$/.test(x.name)&&x.name!=='livret-av.json');
@@ -48,13 +52,17 @@ async function synchro(auto){if(enc||auto&&!val())return;enc=true;etat='Synchron
   ecr('livret-av-envoi',1);
   const docs=Object.fromEntries([...T].sort((a,b)=>a[0]<b[0]?-1:1)),txt=JSON.stringify({app:NOM,docs}),h=await hache(txt);
   if(h!==g.h||!f.some(x=>x.name===moi()))await envoie(f.find(x=>x.name===moi())?.id,moi(),txt);
-  ecr(G,{ok:1,vu,h,le:Date.now()});etat=''}
+  ecr(G,{ok:1,vu,h,le:Date.now()});await envoieW();etat=''}
  catch(e){etat=e?.message&&!/fetch|network|load failed/i.test(e.message)?e.message:'Pas de connexion. Tes notes restent sur cet appareil.'}
  enc=false;dis()}
 const hache=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 function prevoit(){if(!lit(G)?.ok)return;clearTimeout(tmr);tmr=setTimeout(()=>synchro(true),45e3)}
 let dis=()=>{};
-addEventListener('online',prevoit);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lit(G)?.ok&&Date.now()-(lit(G).le||0)>12e4)synchro(true)});
+addEventListener('online',prevoit);
+// La connexion à Google dure une heure : à la réouverture, elle se refait au premier bouton touché, comme dans l'agenda
+let essai=false;const repr=()=>!essai&&!enc&&gdispo()&&navigator.onLine&&lit(G)?.ok&&!val()&&Date.now()-(lit(G).le||0)>9e5;
+if(lit(G)?.ok&&!val()&&gdispo()&&navigator.onLine)charGis().catch(()=>{});
+document.addEventListener('click',e=>{if(repr()&&window.google?.accounts?.oauth2&&e.target.closest?.('nav [data-a]')){essai=true;synchro(false)}});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lit(G)?.ok&&Date.now()-(lit(G).le||0)>12e4)synchro(true)});
 // ---- écriture au stylet vers texte : lecture par l'appareil si possible, sinon par le service de Google, seulement sur demande
 function lignes(tr){const b=tr.filter(s=>s.length).map(s=>{const x=s.map(p=>p[0]),y=s.map(p=>p[1]);return{s,x0:Math.min(...x),x1:Math.max(...x),y0:Math.min(...y),y1:Math.max(...y)}}).sort((a,b)=>a.y0+a.y1-b.y0-b.y1),L=[];
  for(const z of b){const c=(z.y0+z.y1)/2,l=L.find(l=>c>l.y0-10&&c<l.y1+10&&z.y1-z.y0<(l.y1-l.y0)*3+50);if(l){l.i.push(z);l.y0=Math.min(l.y0,z.y0);l.y1=Math.max(l.y1,z.y1)}else L.push({i:[z],y0:z.y0,y1:z.y1})}
@@ -69,10 +77,10 @@ const sample=async(_,o)=>{try{return{text:await lire(o.traits||[],o.signal)}}cat
 const caps={db:()=>pret.then(()=>db),user:()=>({id:async()=>'appareil'}),sample:()=>sample,downloads:()=>({save:async o=>telecharge(o.filename,o.data)})};
 window.claude={use:async n=>caps[n]?caps[n]():null};
 window.livretApp={
- etat(){const g=lit(G);return{enc,etat,ok:!!g?.ok,le:g?.le,g:gdispo(),n:T.size}},
- surEtat(f){dis=f},synchro:()=>synchro(false),reprend,
+ etat(){const g=lit(G);return{enc,etat,w:lit(W),ok:!!g?.ok,le:g?.le,g:gdispo(),n:T.size}},
+ surEtat(f){dis=f},surWidget(f){ecW=f},widget(on){if(on){ecr(W,{on:1});return synchro(false)}const ok=val();ecr(W,{});dis();if(ok)cherW().then(id=>id&&api(`${DRV}/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"trashed":true}'})).catch(()=>{})},synchro:()=>synchro(false),reprend,
  async sauve(){telecharge(`livret-2027-sauvegarde-${new Date().toLocaleDateString('sv')}.json`,await copie())},
- delie(){const t=jeton?.t;jeton=null;clearTimeout(tmr);for(const k of[TK,G])localStorage.removeItem(k);etat='';dis();return t}};
+ delie(){const t=jeton?.t;jeton=null;clearTimeout(tmr);for(const k of[TK,G,W])localStorage.removeItem(k);etat='';dis();return t}};
 if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 if(lit(G)?.ok)pret.then(()=>synchro(true));
 })();

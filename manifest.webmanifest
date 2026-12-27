@@ -14,6 +14,48 @@
  "theme_color": "#f3e3ef",
  "orientation": "any",
  "lang": "fr",
+ "shortcuts": [
+  {
+   "name": "Ma journée",
+   "url": "./#jour",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  },
+  {
+   "name": "Mon agenda",
+   "url": "./#agenda",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  },
+  {
+   "name": "Mes habitudes",
+   "url": "./#habitudes",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  },
+  {
+   "name": "Mon carnet",
+   "url": "./#carnet",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  }
+ ],
  "icons": [
   {
    "src": "icon-192.png",
