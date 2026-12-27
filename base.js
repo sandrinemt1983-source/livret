@@ -21,14 +21,19 @@ const pret=charge().then(()=>navigator.storage?.persist?.().catch(()=>{})).then(
 const db={collection:()=>({doc:k=>({set:d=>ecrit(k,d),update:d=>ecrit(k,d)}),onSnapshot(f){abo.add(f);pret.then(annonce);return()=>abo.delete(f)}})};
 // ---- images de l'avatar : jamais dans le site, elles arrivent avec la sauvegarde
 const adr=n=>new URL(`av/${n}.webp`,document.baseURI).href;
-async function rangeAv(av){if(!av||!window.caches)return 0;const c=await caches.open(AVC);let n=0;for(const k in av)if(/^[a-z]{2,20}$/.test(k)&&/^data:image\/(webp|png);base64,/.test(av[k])){const[h,b]=av[k].split(','),o=Uint8Array.from(atob(b),x=>x.charCodeAt(0));await c.put(adr(k),new Response(o,{headers:{'Content-Type':h.slice(5,-7)}}));n++}return n}
+let avp=null,avn=0;
+const baseAv=()=>avp??=new Promise((ok,ko)=>{const r=indexedDB.open(NOM+'-av',1);r.onupgradeneeded=()=>r.result.createObjectStore('av');r.onsuccess=()=>ok(r.result);r.onerror=()=>{avp=null;ko(r.error)}});
+const copieAv=o=>baseAv().then(d=>new Promise((ok,ko)=>{const t=d.transaction('av','readwrite');for(const k in o)t.objectStore('av').put(o[k],k);t.oncomplete=ok;t.onerror=t.onabort=()=>ko(t.error)}));
+const relisAv=()=>baseAv().then(d=>new Promise((ok,ko)=>{const o={},r=d.transaction('av').objectStore('av').openCursor();r.onsuccess=()=>{const c=r.result;if(!c)return ok(o);o[c.key]=c.value;c.continue()};r.onerror=()=>ko(r.error)}));
+async function veilleAv(){const c=await lisAv(),b=await relisAv().catch(()=>({})),m={},n={};for(const k in b)if(!c[k])m[k]=b[k];for(const k in c)if(!b[k])n[k]=c[k];if(Object.keys(m).length)await rangeAv(m,1);if(Object.keys(n).length)await copieAv(n).catch(()=>{});avn=Object.keys({...b,...c}).length;return Object.keys(m).length}
+async function rangeAv(av,deja){if(!av||!window.caches)return 0;const c=await caches.open(AVC);let n=0;for(const k in av)if(/^[a-z]{2,20}$/.test(k)&&/^data:image\/(webp|png);base64,/.test(av[k])){const[h,b]=av[k].split(','),o=Uint8Array.from(atob(b),x=>x.charCodeAt(0));await c.put(adr(k),new Response(o,{headers:{'Content-Type':h.slice(5,-7)}}));n++}if(n&&!deja){await copieAv(await lisAv()).catch(()=>{});avn=Math.max(avn,n)}return n}
 const versURL=b=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>ko(r.error);r.readAsDataURL(b)});
 async function lisAv(){const o={};if(!window.caches)return o;const c=await caches.open(AVC);for(const q of await c.keys()){const n=q.url.match(/av\/([a-z]+)\.webp$/)?.[1],r=await c.match(q);if(n&&r)o[n]=await versURL(await r.blob())}return o}
 // ---- sauvegarde et reprise
 function telecharge(nom,data){const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:'application/octet-stream'})),a=document.createElement('a');a.href=u;a.download=nom;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4)}
 async function reprend(txt){let o;try{o=JSON.parse(txt)}catch{throw Error("Ce fichier n'est pas une sauvegarde du livret.")}
  if(o?.app!==NOM||!o.docs||typeof o.docs!=='object')throw Error("Ce fichier n'est pas une sauvegarde du livret.");
- const at=Math.min(Date.now(),+o.at||1),n=await integre(o.docs,at),v=await rangeAv(o.av);if(v)ecr('livret-av-envoi',0);return{n,v}}
+ const at=Math.min(Date.now(),+o.at||1),n=await integre(o.docs,at),v=await rangeAv(o.av);if(v){ecr('livret-av-envoi',0);prevoit()}return{n,v}}
 async function copie(){const docs={};for(const[k,v]of T)docs[k]=v.d;return JSON.stringify({app:NOM,v:1,at:Date.now(),docs,av:await lisAv()})}
 // ---- Google Drive, dossier privé de l'appli
 let jeton=null,gis=null,tmr=null,enc=false,etat='';
@@ -48,7 +53,7 @@ async function synchro(auto){if(enc||auto&&!val())return;enc=true;etat='Synchron
  try{await pret;await demande();const g=lit(G,{}),vu=g.vu||{},q=new URLSearchParams({spaces:'appDataFolder',q:"name contains 'livret' and trashed=false",fields:'files(id,name,modifiedTime)',pageSize:'100'}),l=(await(await api(`${DRV}?${q}`)).json()).files||[],f=l.filter(x=>/^livret-[a-z0-9]+\.json$/.test(x.name)&&x.name!=='livret-av.json');
   for(const x of f)if(x.name!==moi()&&vu[x.name]!==x.modifiedTime){const o=await(await api(`${DRV}/${x.id}?alt=media`)).json();if(o?.app===NOM&&o.docs)await integre(o.docs);vu[x.name]=x.modifiedTime}
   const av=l.find(x=>x.name==='livret-av.json'),ici=await lisAv();
-  if(Object.keys(ici).length){if(!av||lit('livret-av-envoi')===0)await envoie(av?.id,'livret-av.json',JSON.stringify(ici))}else if(av)await rangeAv(await(await api(`${DRV}/${av.id}?alt=media`)).json());
+  if(Object.keys(ici).length){if(!av||lit('livret-av-envoi')===0)await envoie(av?.id,'livret-av.json',JSON.stringify(ici))}else if(av&&await rangeAv(await(await api(`${DRV}/${av.id}?alt=media`)).json()))surAvF();
   ecr('livret-av-envoi',1);
   const docs=Object.fromEntries([...T].sort((a,b)=>a[0]<b[0]?-1:1)),txt=JSON.stringify({app:NOM,docs}),h=await hache(txt);
   if(h!==g.h||!f.some(x=>x.name===moi()))await envoie(f.find(x=>x.name===moi())?.id,moi(),txt);
@@ -57,7 +62,7 @@ async function synchro(auto){if(enc||auto&&!val())return;enc=true;etat='Synchron
  enc=false;dis()}
 const hache=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 function prevoit(){if(!lit(G)?.ok)return;clearTimeout(tmr);tmr=setTimeout(()=>synchro(true),45e3)}
-let dis=()=>{};
+let dis=()=>{},surAvF=()=>{};const avPret=veilleAv().catch(()=>0).then(n=>{if(n)surAvF();else dis()});
 addEventListener('online',prevoit);
 // La connexion à Google dure une heure : à la réouverture, elle se refait au premier bouton touché, comme dans l'agenda
 let essai=false;const repr=()=>!essai&&!enc&&gdispo()&&navigator.onLine&&lit(G)?.ok&&!val()&&Date.now()-(lit(G).le||0)>9e5;
@@ -77,7 +82,7 @@ const sample=async(_,o)=>{try{return{text:await lire(o.traits||[],o.signal)}}cat
 const caps={db:()=>pret.then(()=>db),user:()=>({id:async()=>'appareil'}),sample:()=>sample,downloads:()=>({save:async o=>telecharge(o.filename,o.data)})};
 window.claude={use:async n=>caps[n]?caps[n]():null};
 window.livretApp={
- etat(){const g=lit(G);return{enc,etat,w:lit(W),ok:!!g?.ok,le:g?.le,g:gdispo(),n:T.size}},
+ etat(){const g=lit(G);return{enc,etat,w:lit(W),ok:!!g?.ok,le:g?.le,g:gdispo(),n:T.size,av:avn}},surAv(f){surAvF=f},avPret,
  surEtat(f){dis=f},surWidget(f){ecW=f},widget(on){if(on){ecr(W,{on:1});return synchro(false)}const ok=val();ecr(W,{});dis();if(ok)cherW().then(id=>id&&api(`${DRV}/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"trashed":true}'})).catch(()=>{})},synchro:()=>synchro(false),reprend,
  async sauve(){telecharge(`livret-2027-sauvegarde-${new Date().toLocaleDateString('sv')}.json`,await copie())},
  delie(){const t=jeton?.t;jeton=null;clearTimeout(tmr);for(const k of[TK,G,W])localStorage.removeItem(k);etat='';dis();return t}};
