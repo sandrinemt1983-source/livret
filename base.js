@@ -14,9 +14,25 @@ const annonce=()=>{const q={metadata:{fromCache:false,hasPendingWrites:false},do
 const canal='BroadcastChannel'in window?new BroadcastChannel(NOM):null;
 if(canal)canal.onmessage=async()=>{await charge();annonce()};
 // Chaque champ garde l'heure de sa dernière modification : le plus récent gagne, champ par champ.
-function fusion(k,d,t){const a=T.get(k)||{d:{},t:{}};let ch=false;for(const f in d){const n=typeof t==='number'?t:t[f]||0,o=f in a.t?a.t[f]:-1;if(n<o)continue;const x=JSON.stringify(d[f]),y=JSON.stringify(a.d[f]);if(n===o&&(x===y||x<y))continue;a.d[f]=d[f];a.t[f]=n;ch=true}if(ch){T.set(k,a);photo(k)}return ch}
-async function ecrit(k,d){d=js(d);const a=T.get(k),t={};for(const f in d)t[f]=Math.max(Date.now(),(a?.t[f]||0)+1);if(fusion(k,d,t)){await garde([k]);canal?.postMessage(1);setTimeout(annonce);prevoit()}}
-async function integre(docs,at){const ks=[];for(const k in docs){if(!/^[\w.-]{1,80}$/.test(k)||k==='__proto__')continue;const x=docs[k];if(!x||typeof x!=='object')continue;if(at!==undefined?fusion(k,x,at):x.d&&x.t&&fusion(k,x.d,x.t))ks.push(k)}if(ks.length){await garde(ks);canal?.postMessage(1);annonce()}return ks.length}
+// Dans les listes, chaque ligne a aussi son heure (négative si la ligne a été supprimée) : deux appareils réunissent leurs lignes.
+const lst=v=>{const l=Array.isArray(v)?v:v&&Array.isArray(v.it)?v.it:null;return l&&l.every(z=>z&&typeof z==='object'&&typeof z.id==='string')?l:null};
+const J=JSON.stringify,vide=v=>v===undefined||v===''||!!lst(v)&&!lst(v).length;
+function reunit(a,b,ia,ib,bNeuf){const A=new Map(lst(a).map(z=>[z.id,z])),B=new Map(lst(b).map(z=>[z.id,z])),m={},g=new Map();
+ for(const id of new Set([...A.keys(),...B.keys(),...Object.keys(ia),...Object.keys(ib)])){const x=A.get(id),y=B.get(id),ta=ia[id]??(x?0:null),tb=ib[id]??(y?0:null),pa=Math.abs(ta??-1),pb=Math.abs(tb??-1);
+  const pB=ta===null?true:tb===null?false:pb!==pa?pb>pa:!x!==!y?!!y:x&&y&&bNeuf!==0?bNeuf>0:J(y??0)>J(x??0),t=pB?tb:ta,z=pB?y:x;if(t)m[id]=t;if(z&&!(t<0))g.set(id,z)}
+ const prB=bNeuf>0||bNeuf===0&&J(b)>J(a),[p,q]=prB?[B,A]:[A,B],it=[...new Set([...p.keys(),...q.keys()])].filter(id=>g.has(id)).map(id=>g.get(id));
+ return[Array.isArray(prB?b:a)?it:{...(prB?a:b),...(prB?b:a),it},m]}
+function fusion(k,d,t,li={}){const a=T.get(k)||{d:{},t:{}};let ch=false;for(const f in d){const n=t[f]||0,o=f in a.t?a.t[f]:-1;
+  if(o>=0&&lst(d[f])&&lst(a.d[f])&&Array.isArray(d[f])===Array.isArray(a.d[f])){const ia=a.i?.[f]||{},[v,m]=reunit(a.d[f],d[f],ia,li[f]||{},Math.sign(n-o)),x=Math.max(n,o),tr=q=>J(Object.entries(q).sort());if(J(v)===J(a.d[f])&&tr(m)===tr(ia)&&x===o)continue;a.d[f]=v;(a.i??={})[f]=m;a.t[f]=x;ch=true;continue}
+  if(n<o)continue;const x=J(d[f]),y=J(a.d[f]);if(n===o&&(x===y||x<y))continue;a.d[f]=d[f];a.t[f]=n;if(li[f])(a.i??={})[f]=li[f];ch=true}if(ch){T.set(k,a);photo(k)}return ch}
+// Écriture sur cet appareil : remplace le champ et note quelles lignes ont changé ou disparu
+function pose(k,d){const a=T.get(k)||{d:{},t:{}};for(const f in d){const n=Math.max(Date.now(),(a.t[f]||0)+1),N=lst(d[f]);if(N){const O=new Map((lst(a.d[f])||[]).map(z=>[z.id,J(z)])),m={...a.i?.[f]};for(const z of N){if(O.get(z.id)!==J(z))m[z.id]=n;O.delete(z.id)}for(const id of O.keys())m[id]=-n;(a.i??={})[f]=m}a.d[f]=d[f];a.t[f]=n}T.set(k,a);photo(k)}
+// Reprise d'une sauvegarde : complète ce qui manque, n'efface et ne remplace rien
+function complete(k,d){const a=T.get(k)||{d:{},t:{}};let ch=false;for(const f in d){const v=d[f],w=a.d[f];if(vide(v))continue;const L=lst(v),W=lst(w);
+  if(L&&W){const sig=z=>{const{id,...r}=z;return f==='cp_ar'&&r.d?r.d+'|'+(r.f||''):J(r)},vu=new Set(W.map(sig)),su=a.i?.[f]||{},pl=L.filter(z=>!W.some(y=>y.id===z.id)&&!vu.has(sig(z))&&!(su[z.id]<0));if(!pl.length)continue;const it=[...W,...pl],n=Math.max(Date.now(),(a.t[f]||0)+1);a.d[f]=Array.isArray(w)?it:{...v,...w,it};const m=(a.i??={})[f]={...su};for(const z of pl)m[z.id]=n;a.t[f]=n;ch=true}
+  else if(vide(w)){a.d[f]=v;a.t[f]=f in a.t?Date.now():1;ch=true}}if(ch){T.set(k,a);photo(k)}return ch}
+async function ecrit(k,d){d=js(d);const a=T.get(k),n={};for(const f in d)if(!a||J(a.d[f])!==J(d[f]))n[f]=d[f];if(!Object.keys(n).length&&a)return;pose(k,n);await garde([k]);canal?.postMessage(1);setTimeout(annonce);prevoit()}
+async function integre(docs,reprise){const ks=[];for(const k in docs){if(!/^[\w.-]{1,80}$/.test(k)||k==='__proto__')continue;const x=docs[k];if(!x||typeof x!=='object')continue;if(reprise?complete(k,x):x.d&&x.t&&fusion(k,x.d,x.t,x.i))ks.push(k)}if(ks.length){await garde(ks);canal?.postMessage(1);annonce()}return ks.length}
 const pret=charge().then(()=>navigator.storage?.persist?.().catch(()=>{})).then(()=>true);
 const db={collection:()=>({doc:k=>({set:d=>ecrit(k,d),update:d=>ecrit(k,d)}),onSnapshot(f){abo.add(f);pret.then(annonce);return()=>abo.delete(f)}})};
 // ---- images de l'avatar : jamais dans le site, elles arrivent avec la sauvegarde
@@ -33,7 +49,7 @@ async function lisAv(){const o={};if(!window.caches)return o;const c=await cache
 function telecharge(nom,data){const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:'application/octet-stream'})),a=document.createElement('a');a.href=u;a.download=nom;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4)}
 async function reprend(txt){let o;try{o=JSON.parse(txt)}catch{throw Error("Ce fichier n'est pas une sauvegarde du livret.")}
  if(o?.app!==NOM||!o.docs||typeof o.docs!=='object')throw Error("Ce fichier n'est pas une sauvegarde du livret.");
- const at=Math.min(Date.now(),+o.at||1),n=await integre(o.docs,at),v=await rangeAv(o.av);if(v){ecr('livret-av-envoi',0);prevoit()}return{n,v}}
+ const n=await integre(o.docs,true),v=await rangeAv(o.av);if(v){ecr('livret-av-envoi',0)}if(n||v)prevoit();return{n,v}}
 async function copie(){const docs={};for(const[k,v]of T)docs[k]=v.d;return JSON.stringify({app:NOM,v:1,at:Date.now(),docs,av:await lisAv()})}
 // ---- Google Drive, dossier privé de l'appli
 let jeton=null,gis=null,tmr=null,enc=false,etat='';
