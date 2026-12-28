@@ -31,7 +31,7 @@ function pose(k,d){const a=T.get(k)||{d:{},t:{}};for(const f in d){const n=Math.
 function complete(k,d){const a=T.get(k)||{d:{},t:{}};let ch=false;for(const f in d){const v=d[f],w=a.d[f];if(vide(v))continue;const L=lst(v),W=lst(w);
   if(L&&W){const sig=z=>{const{id,...r}=z;return f==='cp_ar'&&r.d?r.d+'|'+(r.f||''):J(r)},vu=new Set(W.map(sig)),su=a.i?.[f]||{},pl=L.filter(z=>!W.some(y=>y.id===z.id)&&!vu.has(sig(z))&&!(su[z.id]<0));if(!pl.length)continue;const it=[...W,...pl],n=Math.max(Date.now(),(a.t[f]||0)+1);a.d[f]=Array.isArray(w)?it:{...v,...w,it};const m=(a.i??={})[f]={...su};for(const z of pl)m[z.id]=n;a.t[f]=n;ch=true}
   else if(vide(w)){a.d[f]=v;a.t[f]=f in a.t?Date.now():1;ch=true}}if(ch){T.set(k,a);photo(k)}return ch}
-async function ecrit(k,d){d=js(d);const a=T.get(k),n={};for(const f in d)if(!a||J(a.d[f])!==J(d[f]))n[f]=d[f];if(!Object.keys(n).length&&a)return;pose(k,n);await garde([k]);canal?.postMessage(1);setTimeout(annonce);prevoit()}
+async function ecrit(k,d){d=js(d);const a=T.get(k),n={};for(const f in d)if(!a||J(a.d[f])!==J(d[f]))n[f]=d[f];if(!Object.keys(n).length&&a)return;pose(k,n);await garde([k]);canal?.postMessage(1);setTimeout(annonce);prevoit();if(k.startsWith('m-'))viteW()}
 async function integre(docs,reprise){const ks=[];for(const k in docs){if(!/^[\w.-]{1,80}$/.test(k)||k==='__proto__')continue;const x=docs[k];if(!x||typeof x!=='object')continue;if(reprise?complete(k,x):x.d&&x.t&&fusion(k,x.d,x.t,x.i))ks.push(k)}if(ks.length){await garde(ks);canal?.postMessage(1);annonce()}return ks.length}
 const pret=charge().then(()=>navigator.storage?.persist?.().catch(()=>{})).then(()=>true);
 const db={collection:()=>({doc:k=>({set:d=>ecrit(k,d),update:d=>ecrit(k,d)}),onSnapshot(f){abo.add(f);pret.then(annonce);return()=>abo.delete(f)}})};
@@ -62,8 +62,12 @@ const DRV='https://www.googleapis.com/drive/v3/files',UPL='https://www.googleapi
 const moi=()=>{let d=lit('livret-app');if(!d){d=Math.random().toString(36).slice(2,10);ecr('livret-app',d)}return`livret-${d}.json`};
 // Petit fichier visible du Drive, lu par le widget : seulement ce que la page fournit (tâches et rendez-vous)
 const cherW=async()=>((await(await api(`${DRV}?${new URLSearchParams({q:`name='${NW}' and trashed=false`,fields:'files(id)',orderBy:'modifiedTime desc',pageSize:'5'})}`)).json()).files||[])[0]?.id;
-async function envoieW(){const w=lit(W);if(!w?.on||!ecW||!jeton?.f)return;const t=ecW(),h=await hache(t);if(w.h===h&&w.vu)return;const id=await cherW(),c=JSON.stringify(id?{}:{name:NW,mimeType:'text/plain'});
- const b='livret'+Math.random().toString(36).slice(2);await api(`${UPL}${id?'/'+id:''}?uploadType=multipart&fields=id`,{method:id?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${c}\r\n--${b}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${t}\r\n--${b}--`});ecr(W,{on:1,vu:1,h,le:Date.now()})}
+// Un envoi à la fois. Une coche part après 2 s, ou tout de suite si l'application passe en arrière-plan.
+let fileW=Promise.resolve(),tmW=null;const envoieW=()=>fileW=fileW.catch(()=>{}).then(poseW),videW=()=>{clearTimeout(tmW);tmW=null;if(lit(W)?.on&&val())envoieW().catch(()=>{})},viteW=()=>{if(!lit(W)?.on||!val())return;clearTimeout(tmW);tmW=setTimeout(videW,2e3)};
+async function poseW(){const w=lit(W);if(!w?.on||!ecW||!jeton?.f)return;const t=ecW(),h=await hache(t);if(w.h===h&&w.vu)return;
+ const va=id=>{const c=JSON.stringify(id?{}:{name:NW,mimeType:'text/plain'}),b='livret'+Math.random().toString(36).slice(2);return api(`${UPL}${id?'/'+id:''}?uploadType=multipart&fields=id,trashed`,{method:id?'PATCH':'POST',keepalive:true,headers:{'Content-Type':'multipart/related; boundary='+b},body:`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${c}\r\n--${b}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${t}\r\n--${b}--`}).then(x=>x.json())};
+ let o=null;if(w.id)o=await va(w.id).catch(e=>{if(/\((404|403)\)/.test(e.message))return null;throw e});if(!o?.id||o.trashed)o=await va(await cherW());
+ if(lit(W)?.on)ecr(W,{on:1,vu:1,h,id:o.id,le:Date.now()})}
 async function envoie(id,nom,txt){const r=await api(`${UPL}${id?'/'+id:''}?uploadType=resumable&fields=id`,{method:id?'PATCH':'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/json'},body:JSON.stringify(id?{}:{name:nom,parents:['appDataFolder']})}),u=r.headers.get('Location');if(!u)throw Error("L'envoi vers Google a échoué.");const p=await fetch(u,{method:'PUT',headers:{'Content-Type':'application/json'},body:txt});if(!p.ok)throw Error("L'envoi vers Google a échoué.")}
 async function synchro(auto){if(enc||auto&&!val())return;enc=true;etat='Synchronisation en cours…';dis();
  try{await pret;await demande();const g=lit(G,{}),vu=g.vu||{},q=new URLSearchParams({spaces:'appDataFolder',q:"name contains 'livret' and trashed=false",fields:'files(id,name,modifiedTime)',pageSize:'100'}),l=(await(await api(`${DRV}?${q}`)).json()).files||[],f=l.filter(x=>/^livret-[a-z0-9]+\.json$/.test(x.name)&&x.name!=='livret-av.json');
@@ -81,9 +85,9 @@ function prevoit(){if(!lit(G)?.ok)return;clearTimeout(tmr);tmr=setTimeout(()=>sy
 let dis=()=>{},surAvF=()=>{};const avPret=veilleAv().catch(()=>0).then(n=>{if(n)surAvF();else dis()});
 addEventListener('online',prevoit);
 // La connexion à Google dure une heure : à la réouverture, elle se refait au premier bouton touché, comme dans l'agenda
-let essai=false;const repr=()=>!essai&&!enc&&gdispo()&&navigator.onLine&&lit(G)?.ok&&!val()&&Date.now()-(lit(G).le||0)>9e5;
+let essai=0;const repr=()=>Date.now()-essai>3e6&&!enc&&gdispo()&&navigator.onLine&&lit(G)?.ok&&!val()&&Date.now()-(lit(G).le||0)>9e5;
 if(lit(G)?.ok&&!val()&&gdispo()&&navigator.onLine)charGis().catch(()=>{});
-document.addEventListener('click',e=>{if(repr()&&window.google?.accounts?.oauth2&&e.target.closest?.('nav [data-a]')){essai=true;synchro(false)}});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lit(G)?.ok&&Date.now()-(lit(G).le||0)>12e4)synchro(true)});
+document.addEventListener('click',e=>{if(repr()&&window.google?.accounts?.oauth2&&(e.target.closest?.('nav [data-a]')||lit(W)?.on&&e.target.matches?.('main input[type=checkbox]:not(#apwg)'))){essai=Date.now();synchro(false)}});document.addEventListener('visibilitychange',()=>{if(document.hidden){if(tmr||tmW)setTimeout(videW)}else if(lit(G)?.ok&&!val()&&gdispo()&&navigator.onLine)charGis().catch(()=>{});if(!document.hidden&&lit(G)?.ok&&Date.now()-(lit(G).le||0)>12e4)synchro(true)});
 // ---- écriture au stylet vers texte : lecture par l'appareil si possible, sinon par le service de Google, seulement sur demande
 function lignes(tr){const b=tr.filter(s=>s.length).map(s=>{const x=s.map(p=>p[0]),y=s.map(p=>p[1]);return{s,x0:Math.min(...x),x1:Math.max(...x),y0:Math.min(...y),y1:Math.max(...y)}}).sort((a,b)=>a.y0+a.y1-b.y0-b.y1),L=[];
  for(const z of b){const c=(z.y0+z.y1)/2,l=L.find(l=>c>l.y0-10&&c<l.y1+10&&z.y1-z.y0<(l.y1-l.y0)*3+50);if(l){l.i.push(z);l.y0=Math.min(l.y0,z.y0);l.y1=Math.max(l.y1,z.y1)}else L.push({i:[z],y0:z.y0,y1:z.y1})}
