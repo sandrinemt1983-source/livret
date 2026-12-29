@@ -455,6 +455,9 @@ const prochaine=(z,a)=>{if(!z.e)return null;if(z.k==='u')return z.e;for(let y=+a
 const nomD=(z,s)=>{const n=+s.slice(0,4)-+z.e.slice(0,4);return`${(TDA.find(x=>x[0]===z.k)||TDA[0])[2]} ${esc(z.t)}${z.k==='a'&&n>0&&n<120?`, ${n} ans`:''}`};
 const jal=s=>[...lis('dates').filter(z=>z.e&&prochaine(z,s)===s).map(z=>nomD(z,s)),...occ(s.slice(0,7)).filter(z=>z.s===s&&!z.ok).map(z=>(z.k==='in'?'À recevoir : ':'À payer : ')+esc(z.t)),...lis('papiers').filter(z=>z.e===s&&!z.ok).map(z=>'📄 '+esc(z.t))];
 const rout=s=>{const d=dt(s);return lis('routines').filter(z=>z.f==='s'?d.getDay()===+z.j:z.f==='m'?mj(s,+z.j||1)===s:true)};
+// Exercices cochés dans Mouvement (mv_ID_JJ), repris dans la page du jour. Décocher ici décoche aussi là-bas.
+const exoJ=s=>{const m=D('mouvement'),d=D(mk(s)),q='_'+s.slice(8),F=[...EX,...SH],rg=e=>{const i=F.findIndex(x=>x[0]===e);return i<0?-1:i};return Object.keys(d).filter(k=>d[k]===true&&k.startsWith('mv_')&&k.endsWith(q)).map(k=>{const e=k.slice(3,-3);return{e,k,n:F[rg(e)]?.[1]||m[e]?.n||'Exercice'}}).sort((a,b)=>rg(a.e)-rg(b.e))};
+const exoB=s=>{const l=exoJ(s);return l.length?`<div><h3 class="sub">${l.length>1?'Mes exercices faits':'Mon exercice fait'}</h3>${l.map(z=>`<label class="it rtl done" for="xj-${z.e}"><input type="checkbox" id="xj-${z.e}" data-be="${mk(s)}|${z.k}" data-xj="1" data-rr="1" checked><span>${esc(z.n)}</span></label>`).join('')}</div>`:''};
 const routB=s=>{const l=rout(s),q=s.slice(8);return l.length?`<h3 class="sub">Mes routines</h3>${l.map(z=>{const f=`rt_${z.id}_${q}`,v=get(mk(s),f);return`<label class="it rtl ${v?'done':''}" for="rt-${z.id}"><input type="checkbox" id="rt-${z.id}" data-be="${mk(s)}|${f}" data-rr="1" ${v?'checked':''}><span>${esc(z.t)}</span></label>`}).join('')}`:''};
 const veille=(a,b,av)=>{const r=[],o=(s,t,g,x)=>s&&s>=a&&s<=b&&r.push([s,t,g,x]);for(let s=a>MIN?a:MIN;s<=b&&s<=MAX;s=add(s,1))for(const x of items(s))if(!x.ok&&(av||!x.h&&!x.v))o(s,(x.h?x.h+' ':'')+x.t,x.h?'Rendez-vous':'Tâche','day:'+s);
  for(const z of lis('suivi'))if(!z.ok)o(z.e,z.t,'À suivre','');for(const z of occs(a,b))if(!z.ok&&(av||z.k!=='in'))o(z.s,z.t,z.k==='in'?'À recevoir':'À payer','go:budget');for(const z of lis('papiers'))if(!z.ok)o(z.e,z.t,'Papier','go:papiers');for(const z of lis('epargne'))if(!z.ok&&av&&epT(z)<nb(z.x))o(z.e,z.t,'Épargne','go:epargne');
@@ -562,7 +565,7 @@ const pagesJ=s=>{const h=habs(),w='s-'+monday(s),K=mk(s),q=s.slice(8),t=today(),
  return{
  jour:['🎯','Objectif et priorités',()=>`${alP(s)}${todo?`<div class="prp">${btn(nx[1],'Prépare ton année : '+nx[0].toLowerCase(),'txt')}${btn('hide',I.x,'ic txt','aria-label="Masquer"')}</div>`:''}${fld(K,'obj_'+q,'Mon objectif du jour',{one:1})}${meteo(s)}<h3>Mes 3 priorités de la semaine</h3>${[1,2,3].map(i=>`<div class="row nw"><b class="big c pro" style="width:22px">${i}</b><input class="g1" id="f-${w}-p${i}" data-f="${w}|p${i}" value="${esc(get(w,'p'+i)||'')}" aria-label="Priorité ${i}" autocomplete="off"></div>`).join('')}`],
  taches:['📝','Tâches et rendez-vous',()=>`<div>${list(s,1)}${routB(s)}</div>${left&&s<MAX&&s<=t?btn('later:'+s,left>1?`Reporter les ${left} tâches au lendemain`:'Reporter la tâche au lendemain','txt'):''}`],
- habitudes:['🌿','Mes habitudes',()=>`${s>t?'<p class="mut sm">Tu pourras les cocher le jour venu.</p>':''}<div>${h.map(x=>habB(x,s)).join('')||'<p class="mut">Aucune habitude pour le moment.</p>'}</div>`],
+ habitudes:['🌿','Mes habitudes',()=>`${s>t?'<p class="mut sm">Tu pourras les cocher le jour venu.</p>':''}<div>${h.map(x=>habB(x,s)).join('')||'<p class="mut">Aucune habitude pour le moment.</p>'}</div>${exoB(s)}`],
  progression:['💧','Ma progression',()=>`${jauges().map(x=>barre(x,s)).join('')||'<p class="mut">Aucune barre pour le moment.</p>'}${btn('go:progression','Voir ma semaine et mon année','txt')}`],
  humeur:['💛','Humeur et gratitude',()=>`${moods(s)}${fld(K,'pos1_'+q,'Le positif du jour',{one:1})}<div class="row">${btn('go:positif','Écrire la suite')}${btn('go:mental','Vider ma tête')}</div><p class="gm" style="font-size:22px">${esc(mantra())}</p>`],
  repas:['🍽️','Repas et activités',()=>`${z.rp}<h3>Mes activités</h3>${z.ac}`],
@@ -1135,7 +1138,7 @@ main.addEventListener('change',e=>{const x=e.target,d=x.dataset;let p;const plus
  if(d.ih){plus();return}
  if(d.lc&&d.lc.startsWith('papiers|')&&x.checked){const l=lis('papiers'),id=d.lc.split('|')[1],z=l.find(q=>q.id===id);if(z.r==='1'&&z.e){const s=mj(+z.e.slice(0,4)+1+z.e.slice(4,8)+'01',+z.e.slice(8));setL('papiers',l.map(q=>q===z?{...z,e:s}:q));render();toast('Réglé, prochaine échéance le '+long(s)+' '+s.slice(0,4),()=>setL('papiers',l));return}}
  if(d.c){p=d.c.split('|');setItems(p[0],items(p[0]).map(z=>z.id===p[1]?{...z,ok:x.checked}:z));render()}
- else if(d.be){p=d.be.split('|');put(p[0],p[1],x.checked);if(d.rr)render()}
+ else if(d.be){const[a,b]=d.be.split('|');put(a,b,x.checked);if(d.rr)render();if(d.xj)toast('Exercice décoché',()=>put(a,b,true))}
  else if(d.bk){put('lectures',d.bk,{...D('lectures')[d.bk],ok:x.checked});render()}
  else if(d.gs){p=d.gs.split('|');setG(p[0],{st:D('objectifs')[p[0]].st.map((z,i)=>i==p[1]?{...z,ok:x.checked}:z)});render()}
  else if(d.ht){const h=habs().find(z=>z.id===d.ht);put('habitudes',d.ht,{n:h.n,t:x.value,c:h.c});render()}

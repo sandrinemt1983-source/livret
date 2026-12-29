@@ -1,5 +1,5 @@
 // Hors connexion : garde le livret sur l'appareil. Les images de l'avatar viennent de la sauvegarde, pas du site.
-const V='399cc866cc',C='livret-app-'+V,F='livret-polices',B=['./','base.js?v='+V,'app.js?v='+V,'manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'];
+const V='ce73ae90f2',C='livret-app-'+V,F='livret-polices',B=['./','base.js?v='+V,'app.js?v='+V,'manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(B)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('livret-app-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 const VIDE='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="#e9c9dc" stroke="#a9779b" stroke-width="2" stroke-linejoin="round"><path d="M50 22C38 40 38 60 50 74C62 60 62 40 50 22Z"/><path d="M22 40C24 60 34 72 50 74C46 58 38 46 22 40Z"/><path d="M78 40C76 60 66 72 50 74C54 58 62 46 78 40Z"/></g></svg>';
